@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>আলোক বিজ্ঞান সিমুলেশন</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:sans-serif;background:#eef2f5;color:#2c3e50;margin:0;padding:10px;text-align:center}
+  h2{color:#1a5276;font-size:18px;margin:4px 0 10px}
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;max-width:750px;margin:0 auto 10px}
+  .tabs button{background:#34495e;color:#fff;border:none;padding:8px 4px;border-radius:5px;font-size:12px;font-weight:bold}
+  .tabs button.active{background:#16a085}
+  .controls{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-width:750px;margin:0 auto 8px}
+  .controls button{background:#2980b9;color:#fff;border:none;padding:6px 10px;border-radius:4px;font-size:12px}
+  .controls button.active{background:#e67e22;font-weight:bold}
+  .sbox{background:#fff;max-width:750px;margin:0 auto 8px;padding:6px 12px;border-radius:5px;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:bold}
+  .sbox input{width:100%;accent-color:#e67e22}
+  canvas{background:#fff;border:2px solid #bdc3c7;border-radius:6px;width:100%;max-width:750px;height:auto;display:block;margin:0 auto}
+  .info{background:#fff;border-left:4px solid #16a085;padding:10px 12px;margin:10px auto;max-width:750px;text-align:left;border-radius:5px;font-size:13px;line-height:1.5}
+</style>
+</head>
+<body>
+<h2>আলোক রশ্মি চিত্র সিমুলেশন</h2>
+<div class="tabs">
+  <button id="t-convexLens" class="active" onclick="setMode('convexLens')">উত্তল লেন্স</button>
+  <button id="t-concaveLens" onclick="setMode('concaveLens')">অবতল লেন্স</button>
+  <button id="t-planeLens" onclick="setMode('planeLens')">সমতল ফলক</button>
+  <button id="t-concaveMirror" onclick="setMode('concaveMirror')">অবতল দর্পণ</button>
+  <button id="t-convexMirror" onclick="setMode('convexMirror')">উত্তল দর্পণ</button>
+  <button id="t-planeMirror" onclick="setMode('planeMirror')">সমতল দর্পণ</button>
+</div>
+<div class="controls" id="pBtns"></div>
+<div class="sbox"><span>দূরত্ব (u):</span><input type="range" id="uSl" min="35" max="300" value="240" oninput="onSlide(this.value)"></div>
+<canvas id="c" width="750" height="360"></canvas>
+<div class="info" id="info"></div>
+<script>
+const ctx=document.getElementById('c').getContext('2d');
+let mode='convexLens',isInf=false,uVal=240;
+const presets={
+  convexLens:[{n:"অসীম",inf:1},{n:"2F₁ বাইরে",u:250},{n:"2F₁-এ",u:190},{n:"2F₁ ও F₁ মাঝে",u:140},{n:"F₁-এ",u:95},{n:"O ও F₁ মাঝে",u:50}],
+  concaveLens:[{n:"অসীম",inf:1},{n:"2F₁ বাইরে",u:240},{n:"2F₁ ও F₁ মাঝে",u:140},{n:"O ও F₁ মাঝে",u:55}],
+  planeLens:[{n:"দূরে",u:160},{n:"কাছে",u:75}],
+  concaveMirror:[{n:"অসীম",inf:1},{n:"C বাইরে",u:270},{n:"C-এ",u:200},{n:"C ও F মাঝে",u:150},{n:"F-এ",u:100},{n:"P ও F মাঝে",u:55}],
+  convexMirror:[{n:"অসীম",inf:1},{n:"দূরে",u:220},{n:"কাছে",u:90}],
+  planeMirror:[{n:"দূরে",u:190},{n:"কাছে",u:85}]
+};
+function arr(x1,y1,x2,y2,col,d){
+  ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=2.5;
+  if(d)ctx.setLineDash([5,5]);
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
+  const a=Math.atan2(y2-y1,x2-x1);
+  ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-8*Math.cos(a-0.5),y2-8*Math.sin(a-0.5));ctx.lineTo(x2-8*Math.cos(a+0.5),y2-8*Math.sin(a+0.5));ctx.fill();ctx.restore();
+}
+function ray(x1,y1,x2,y2,col,d){
+  ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1.6;
+  if(d)ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  if(!d){
+    const mx=(x1+x2)/2,my=(y1+y2)/2,a=Math.atan2(y2-y1,x2-x1);
+    ctx.beginPath();ctx.moveTo(mx+5*Math.cos(a),my+5*Math.sin(a));ctx.lineTo(mx-5*Math.cos(a-0.5),my-5*Math.sin(a-0.5));ctx.lineTo(mx-5*Math.cos(a+0.5),my-5*Math.sin(a+0.5));ctx.fill();
+  }
+  ctx.restore();
+}
+function dot(x,y,t){ctx.fillStyle="#2c3e50";ctx.beginPath();ctx.arc(x,y,3.5,0,7);ctx.fill();ctx.fillText(t,x-7,y+18);}
+
+function draw(){
+  ctx.clearRect(0,0,750,360);ctx.font="bold 12px sans-serif";
+  const cy=180,h=50;
+  ctx.strokeStyle="#95a5a6";ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(15,cy);ctx.lineTo(735,cy);ctx.stroke();
+  let p="",im="",na="";
+
+  if(mode==='convexLens'){
+    const cx=375,f=95;
+    ctx.strokeStyle="#2980b9";ctx.fillStyle="rgba(174,214,241,0.35)";ctx.lineWidth=2.2;
+    ctx.beginPath();ctx.moveTo(cx,cy-135);ctx.quadraticCurveTo(cx+28,cy,cx,cy+135);ctx.quadraticCurveTo(cx-28,cy,cx,cy-135);ctx.fill();ctx.stroke();
+    dot(cx,cy,"O");dot(cx-f,cy,"F₁");dot(cx-2*f,cy,"2F₁");dot(cx+f,cy,"F₂");dot(cx+2*f,cy,"2F₂");
+    if(isInf){
+      ray(25,cy-45,cx,cy-45,"#e74c3c");ray(25,cy+45,cx,cy+45,"#e74c3c");
+      ray(cx,cy-45,cx+f+60,cy+(60*45/f),"#e74c3c");ray(cx,cy+45,cx+f+60,cy-(60*45/f),"#e74c3c");
+      ctx.fillStyle="#27ae60";ctx.beginPath();ctx.arc(cx+f,cy,5,0,7);ctx.fill();ctx.fillText("প্রতিবিম্ব",cx+f-20,cy-12);
+      p="অসীম";im="ফোকাসে (F₂)";na="বাস্তব, উল্টো ও বিন্দুবৎ";
+    }else{
+      const u=uVal,ox=cx-u,oy=cy-h;arr(ox,cy,ox,oy,"#16a085");ctx.fillStyle="#16a085";ctx.fillText("B",ox-4,oy-7);ctx.fillText("A",ox-4,cy+16);
+      ray(ox,oy,cx,oy,"#e74c3c");
+      if(Math.abs(u-f)<3){ray(cx,oy,cx+220,cy+(220*h/f),"#e74c3c");ray(ox,oy,cx+220,cy+(220*h/u),"#8e44ad");p="ফোকাসে (F₁)";im="অসীমে";na="বাস্তব, উল্টো ও অত্যন্ত বিবর্ধিত";}
+      else{
+        const v=(f*u)/(u-f),ix=cx+v,iy=cy+h*(v/u);
+        if(u<f){ray(cx,oy,cx+180,cy+(180*h/f),"#e74c3c");ray(ox,oy,cx+180,cy+(180*h/u),"#8e44ad");ray(cx,oy,ix,iy,"#e74c3c",1);ray(ox,oy,ix,iy,"#8e44ad",1);arr(ix,cy,ix,iy,"#27ae60",1);ctx.fillStyle="#27ae60";ctx.fillText("B'",ix-6,iy-7);p="O ও F₁ মাঝে";im="বস্তুর পাশে";na="অবাস্তব, সোজা ও বিবর্ধিত";}
+        else{ray(cx,oy,ix,iy,"#e74c3c");ray(ox,oy,ix,iy,"#8e44ad");arr(ix,cy,ix,iy,"#27ae60");ctx.fillStyle="#27ae60";ctx.fillText("B'",ix-4,iy+16);p=u>2*f+3?"2F₁ বাইরে":Math.abs(u-2*f)<=3?"2F₁-এ":"2F₁ ও F₁ মাঝে";im=u>2*f+3?"F₂ ও 2F₂ মাঝে":Math.abs(u-2*f)<=3?"2F₂-এ":"2F₂ বাইরে";na="বাস্তব, উল্টো ও "+(u>2*f+3?"খর্বিত":Math.abs(u-2*f)<=3?"সমান":"বিবর্ধিত");}
+      }
+    }
+  }else if(mode==='concaveLens'){
+    const cx=400,f=100;
+    ctx.strokeStyle="#2980b9";ctx.fillStyle="rgba(174,214,241,0.35)";ctx.lineWidth=2.2;
+    ctx.beginPath();ctx.moveTo(cx-20,cy-135);ctx.lineTo(cx+20,cy-135);ctx.quadraticCurveTo(cx+5,cy,cx+20,cy+135);ctx.lineTo(cx-20,cy+135);ctx.quadraticCurveTo(cx-5,cy,cx-20,cy-135);ctx.fill();ctx.stroke();
+    dot(cx,cy,"O");dot(cx-f,cy,"F₁");dot(cx-2*f,cy,"2F₁");dot(cx+f,cy,"F₂");
+    if(isInf){
+      ray(25,cy-45,cx,cy-45,"#e74c3c");ray(25,cy+45,cx,cy+45,"#e74c3c");ray(cx,cy-45,cx+130,cy-45-(130*45/f),"#e74c3c");ray(cx,cy+45,cx+130,cy+45+(130*45/f),"#e74c3c");ray(cx,cy-45,cx-f,cy,"#e74c3c",1);ray(cx,cy+45,cx-f,cy,"#e74c3c",1);
+      ctx.fillStyle="#27ae60";ctx.beginPath();ctx.arc(cx-f,cy,5,0,7);ctx.fill();p="অসীম";im="ফোকাসে (F₁)";na="অবাস্তব, সোজা ও বিন্দুবৎ";
+    }else{
+      const u=uVal,ox=cx-u,oy=cy-h,v=(f*u)/(u+f),ix=cx-v,iy=cy-h*(v/u);
+      arr(ox,cy,ox,oy,"#16a085");ray(ox,oy,cx,oy,"#e74c3c");ray(cx,oy,cx+140,oy-(140*h/f),"#e74c3c");ray(cx,oy,cx-f,cy,"#e74c3c",1);ray(ox,oy,cx+140,cy+(140*h/u),"#8e44ad");
+      arr(ix,cy,ix,iy,"#27ae60",1);p="লেন্সের সামনে";im="O ও F₁ মাঝে";na="অবাস্তব, সোজা ও খর্বিত";
+    }
+  }else if(mode==='planeLens'){
+    const cx=375,w=44,u=uVal,ox=cx-w/2-u,oy=cy-h;
+    ctx.strokeStyle="#2980b9";ctx.fillStyle="rgba(174,214,241,0.35)";ctx.fillRect(cx-w/2,cy-135,w,270);ctx.strokeRect(cx-w/2,cy-135,w,270);
+    arr(ox,cy,ox,oy,"#16a085");ray(ox,oy,cx-w/2,oy,"#e74c3c");ray(cx-w/2,oy,cx+w/2,oy+6,"#e74c3c");ray(cx+w/2,oy+6,cx+200,oy+6,"#e74c3c");
+    ray(ox,oy,cx-w/2,cy,"#8e44ad");ray(cx-w/2,cy,cx+w/2,cy+10,"#8e44ad");const s=(cy-oy)/u;ray(cx+w/2,cy+10,cx+200,cy+10+(200-w/2)*s,"#8e44ad");
+    arr(ox+14,cy,ox+14,oy,"#27ae60",1);p="সমতল কাঁচফলকের সামনে";im="বস্তুর সামান্য কাছে";na="অবাস্তব, সোজা ও বস্তুর সমান";
+  }else if(mode==='concaveMirror'){
+    const px=500,f=100,R=2*f;
+    ctx.strokeStyle="#2980b9";ctx.lineWidth=3;ctx.beginPath();ctx.arc(px-R,cy,R,-0.6,0.6);ctx.stroke();
+    dot(px,cy,"P");dot(px-f,cy,"F");dot(px-R,cy,"C");
+    if(isInf){
+      ray(25,cy-45,px,cy-45,"#e74c3c");ray(25,cy+45,px,cy+45,"#e74c3c");ray(px,cy-45,px-f-70,cy+(70*45/f),"#e74c3c");ray(px,cy+45,px-f-70,cy-(70*45/f),"#e74c3c");
+      ctx.fillStyle="#27ae60";ctx.beginPath();ctx.arc(px-f,cy,5,0,7);ctx.fill();p="অসীম";im="ফোকাসে (F)";na="বাস্তব, উল্টো ও বিন্দুবৎ";
+    }else{
+      const u=uVal,ox=px-u,oy=cy-h;arr(ox,cy,ox,oy,"#16a085");ray(ox,oy,px,oy,"#e74c3c");
+      if(Math.abs(u-f)<3){ray(px,oy,px-220,cy+(220*h/f),"#e74c3c");ray(ox,oy,px,cy,"#8e44ad");ray(px,cy,px-220,cy+(220*h/u),"#8e44ad");p="ফোকাসে (F)";im="অসীমে";na="বাস্তব, উল্টো ও অত্যন্ত বিবর্ধিত";}
+      else{
+        const v=(f*u)/(u-f),ix=px-v,iy=cy+h*(v/u);
+        if(u<f){ray(px,oy,px-160,cy+(160*h/f),"#e74c3c");ray(ox,oy,px,cy,"#8e44ad");ray(px,cy,px-160,cy+(160*h/u),"#8e44ad");ray(px,oy,ix,iy,"#e74c3c",1);ray(px,cy,ix,iy,"#8e44ad",1);arr(ix,cy,ix,iy,"#27ae60",1);p="P ও F মাঝে";im="দর্পণের পেছনে";na="অবাস্তব, সোজা ও বিবর্ধিত";}
+        else{ray(px,oy,ix,iy,"#e74c3c");ray(ox,oy,px,cy,"#8e44ad");ray(px,cy,ix,iy,"#8e44ad");arr(ix,cy,ix,iy,"#27ae60");p=u>R+3?"C বাইরে":Math.abs(u-R)<=3?"C-এ":"C ও F মাঝে";im=u>R+3?"C ও F মাঝে":Math.abs(u-R)<=3?"C-এ":"C বাইরে";na="বাস্তব, উল্টো ও "+(u>R+3?"খর্বিত":Math.abs(u-R)<=3?"সমান":"বিবর্ধিত");}
+      }
+    }
+  }else if(mode==='convexMirror'){
+    const px=400,f=110,R=2*f;
+    ctx.strokeStyle="#2980b9";ctx.lineWidth=3;ctx.beginPath();ctx.arc(px+R,cy,R,Math.PI-0.55,Math.PI+0.55);ctx.stroke();
+    dot(px,cy,"P");dot(px+f,cy,"F");dot(px+R,cy,"C");
+    if(isInf){
+      ray(25,cy-45,px,cy-45,"#e74c3c");ray(25,cy+45,px,cy+45,"#e74c3c");ray(px,cy-45,px-130,cy-45-(130*45/f),"#e74c3c");ray(px,cy+45,px-130,cy+45+(130*45/f),"#e74c3c");ray(px,cy-45,px+f,cy,"#e74c3c",1);ray(px,cy+45,px+f,cy,"#e74c3c",1);
+      ctx.fillStyle="#27ae60";ctx.beginPath();ctx.arc(px+f,cy,5,0,7);ctx.fill();p="অসীম";im="পেছনে ফোকাসে (F)";na="অবাস্তব, সোজা ও বিন্দুবৎ";
+    }else{
+      const u=uVal,ox=px-u,oy=cy-h,v=(f*u)/(u+f),ix=px+v,iy=cy-h*(v/u);
+      arr(ox,cy,ox,oy,"#16a085");ray(ox,oy,px,oy,"#e74c3c");ray(px,oy,px-130,oy-(130*h/f),"#e74c3c");ray(px,oy,px+f,cy,"#e74c3c",1);
+      ray(ox,oy,px,cy,"#8e44ad");ray(px,cy,px-130,cy+(130*h/u),"#8e44ad");ray(px,cy,ix,iy,"#8e44ad",1);
+      arr(ix,cy,ix,iy,"#27ae60",1);p="দর্পণের সামনে";im="পেছনে P ও F মাঝে";na="অবাস্তব, সোজা ও খর্বিত";
+    }
+  }else if(mode==='planeMirror'){
+    const px=375,u=uVal,ox=px-u,oy=cy-h,ix=px+u;
+    ctx.strokeStyle="#2980b9";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(px,cy-135);ctx.lineTo(px,cy+135);ctx.stroke();
+    arr(ox,cy,ox,oy,"#16a085");ray(ox,oy,px,oy,"#e74c3c");ray(px,oy,ix,oy,"#e74c3c",1);
+    ray(ox,oy,px,cy,"#8e44ad");ray(px,cy,ox,cy+h,"#8e44ad");ray(px,cy,ix,oy,"#8e44ad",1);
+    arr(ix,cy,ix,oy,"#27ae60",1);p="দর্পণ থেকে সামনে";im="পেছনে সমান দূরত্বে";na="অবাস্তব, সোজা ও সমান";
+  }
+  document.getElementById('info').innerHTML=`<b>বস্তুর অবস্থান:</b> ${p}<br><b>প্রতিবিম্বের অবস্থান:</b> ${im}<br><b>প্রকৃতি ও আকৃতি:</b> ${na}`;
+}
+
+function setMode(m){
+  mode=m;document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));document.getElementById('t-'+m).classList.add('active');
+  const l=presets[m];document.getElementById('pBtns').innerHTML=l.map((x,i)=>`<button id="p-${i}" onclick="ap(${i})">${x.n}</button>`).join('');
+  ap(l.length>1&&l[0].inf?1:0);
+}
+function ap(i){
+  document.querySelectorAll('.controls button').forEach(b=>b.classList.remove('active'));
+  const b=document.getElementById('p-'+i);if(b)b.classList.add('active');
+  const x=presets[mode][i];if(x.inf)isInf=true;else{isInf=false;uVal=x.u;document.getElementById('uSl').value=uVal;}
+  draw();
+}
+function onSlide(v){isInf=false;uVal=+v;document.querySelectorAll('.controls button').forEach(b=>b.classList.remove('active'));draw();}
+setMode('convexLens');
+</script>
+</body>
+</html>
+
